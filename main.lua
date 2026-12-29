@@ -1,42 +1,33 @@
 --[[
 ================================================================================
-  BLOX FRUITS HUB — v4.0  (Potassium Edition, full)
+  BLOX FRUITS HUB — v5.0 (Custom GUI, Potassium Edition, Full)
   ---------------------------------------------------------------------------
-  Loader (dán vào Potassium):
-      loadstring(game:HttpGet("https://raw.githubusercontent.com/<USER>/<REPO>/main/main.lua?cb=" .. tick()))()
+  Loader trong Potassium:
+      loadstring(game:HttpGet("https://raw.githubusercontent.com/phatsuzai45-cell/phat-hub-fake/main/main.lua?cb=" .. tick()))()
   ---------------------------------------------------------------------------
-  Chức năng:
-    * Auto Level 1 -> 3000 (tự nhận quest, tự chuyển đảo, tự đánh mob, tự cộng stat)
-    * Auto Farm (mob gần nhất), Auto Chest, Auto Fruit pickup
-    * Auto Boss (theo tên), Auto Mastery, Auto Raid (đơn giản)
-    * Teleport First / Second / Third Sea (nhiều đảo)
-    * Auto Haki (Buso), Auto Observation (Ken), Auto Buy Haki
-    * WalkSpeed / JumpPower, Anti AFK, ESP Mob / Chest / Fruit / Boss
-    * Server Hop, Remote Spy (hook __namecall)
-    * Save / Load config, Log panel
-  ---------------------------------------------------------------------------
-  Ghi chú:
-    - Chỗ nào ghi [CFG] có thể phải chỉnh nếu game update (quest id, tọa độ).
-    - Mọi remote đều pcall; thiếu remote thì tính năng đó tự tắt, không crash.
+  GUI tự dựng, không dùng library ngoài.
+  Chức năng: Auto Level 1->3000 | Farm | Fast Attack | Chest | Boss | Raid |
+             Mastery | Fruit | Fruit Sniper | Teleport 3 Sea | Haki | Ken |
+             Buy Haki | ESP Mob/Boss/Chest/Fruit | Remote Spy | Server Hop |
+             WalkSpeed/JumpPower | Anti AFK | Save/Load config | Log
 ================================================================================
 ]]
 
 --==================== 0. RELOAD GUARD ====================
-if getgenv and getgenv().BFHub and typeof(getgenv().BFHub) == "Instance" then
-    pcall(function() getgenv().BFHub:Destroy() end)
-end
-if getgenv and getgenv().BFHub_LoopStop then
-    getgenv().BFHub_LoopStop = true
-    task.wait(0.2)
+if getgenv then
+    if getgenv().BFHub_Cleanup then
+        pcall(getgenv().BFHub_Cleanup)
+        task.wait(0.2)
+    end
+    if getgenv().BFHub and typeof(getgenv().BFHub) == "Instance" then
+        pcall(function() getgenv().BFHub:Destroy() end)
+    end
+    if getgenv().BFHub_LoopStop ~= nil then
+        getgenv().BFHub_LoopStop = true
+    end
 end
 
---==================== 1. LOAD RAYFIELD ====================
-local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
-if not Rayfield then
-    error("[BFHub] Khong tai duoc Rayfield. Kiem tra ket noi mang.")
-end
-
---==================== 2. SERVICES ====================
+--==================== 1. SERVICES ====================
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInput  = game:GetService("UserInputService")
@@ -50,119 +41,111 @@ local Teleport   = game:GetService("TeleportService")
 local plr        = Players.LocalPlayer
 local WS         = workspace
 
---==================== 3. REMOTES (chờ sẵn) ====================
+--==================== 2. REMOTES ====================
 local function waitChild(parent, name, timeout)
     if not parent then return nil end
-    local ok, child = pcall(function() return parent:WaitForChild(name, timeout or 15) end)
-    if ok then return child end
+    local ok, c = pcall(function() return parent:WaitForChild(name, timeout or 15) end)
+    if ok then return c end
     return nil
 end
 
-local Remotes     = waitChild(Replicated, "Remotes", 15)
-local CommF       = waitChild(Remotes, "CommF_", 15)
-local Modules     = waitChild(Replicated, "Modules", 15)
-local Net         = waitChild(Modules, "Net", 15)
-local RE_RegisterAttack = waitChild(Net, "RE/RegisterAttack", 15)
-local RE_RegisterHit    = waitChild(Net, "RE/RegisterHit", 15)
+local Remotes   = waitChild(Replicated, "Remotes", 15)
+local CommF     = waitChild(Remotes, "CommF_", 15)
+local Modules   = waitChild(Replicated, "Modules", 15)
+local Net       = waitChild(Modules, "Net", 15)
+local RE_RegAtk = waitChild(Net, "RE/RegisterAttack", 15)
+local RE_RegHit = waitChild(Net, "RE/RegisterHit", 15)
 
---==================== 4. CONFIG ====================
+--==================== 3. CONFIG ====================
 local CFG = {
     -- Auto Level
     AutoLevel       = false,
     AutoNextIsland  = true,
     AutoStats       = false,
-    StatMode        = "Melee",    -- Melee / Defense / Sword / Gun / Demon Fruit
-
+    StatMode        = "Melee",
     -- Farm
     Farm            = false,
     FastAttack      = false,
     FarmRange       = 160,
     FarmDelay       = 0.15,
-    UseSkills       = true,       -- Z X C V
+    UseSkills       = true,
     AutoQuest       = false,
     QuestName       = "TikiQuest",
     QuestId         = 1,
     AutoChest       = false,
     AutoChestRange  = 250,
-
     -- Boss
     AutoBoss        = false,
-    BossName        = "",
+    BossName        = "Kaidou",
     BossRange       = 500,
-
     -- Mastery
     AutoMastery     = false,
-
     -- Raid
     AutoRaid        = false,
     RaidType        = "Flame",
     RaidChipBuy     = true,
-
+    _raidStarted    = false,
     -- Fruit
     PickFruit       = false,
     PickRange       = 900,
-
+    FruitSniper     = false,
     -- Combat
     AutoHaki        = false,
     AutoObs         = false,
     AutoBuyHaki     = false,
-
+    _hakiBought     = false,
     -- Misc
     AntiAfk         = true,
     WalkSpeed       = 16,
     JumpPower       = 50,
     ESPMob          = false,
+    ESPBoss         = false,
     ESPChest        = false,
     ESPFruit        = false,
-    ESPBoss         = false,
     Spy             = false,
-
     -- Data
     Whitelist       = {},
     TP              = {},
     LastHop         = 0,
     LastQuest       = 0,
     LastIsland      = nil,
+    _lastSniper     = 0,
     Logs            = {},
 }
 
---==================== 5. DATA TABLES ====================
--- [CFG] Quest ID có thể thay đổi theo update. Đã căn theo Blox Fruits Update 30.
+--==================== 4. DATA TABLES ====================
 local ISLAND_TABLE = {
-    -- FIRST SEA
-    {sea=1, name="Starter Island", quest="BanditQuest1",    qid=1, min=1,    max=15,   tp=Vector3.new(0,10,0)},
-    {sea=1, name="Jungle",         quest="JungleQuest",     qid=2, min=15,   max=30,   tp=Vector3.new(-1600,36,150)},
-    {sea=1, name="Pirate Village", quest="PirateQuest",     qid=2, min=30,   max=60,   tp=Vector3.new(-1200,10,1500)},
-    {sea=1, name="Desert",         quest="DesertQuest",     qid=2, min=60,   max=90,   tp=Vector3.new(1800,10,700)},
-    {sea=1, name="Frozen Village", quest="FrozenQuest",     qid=3, min=90,   max=120,  tp=Vector3.new(-200,10,-1000)},
-    {sea=1, name="Marine Fortress",quest="MarineQuest",     qid=2, min=120,  max=150,  tp=Vector3.new(-2000,10,-700)},
-    {sea=1, name="Skylands",       quest="SkyQuest",        qid=2, min=150,  max=225,  tp=Vector3.new(-7894,5547,-380)},
-    {sea=1, name="Prison",         quest="PrisonQuest",     qid=3, min=225,  max=300,  tp=Vector3.new(-5000,10,-1500)},
-    {sea=1, name="Colosseum",      quest="ColosseumQuest",  qid=1, min=300,  max=375,  tp=Vector3.new(3000,10,-1000)},
-    {sea=1, name="Magma Village",  quest="MagmaQuest",      qid=1, min=375,  max=450,  tp=Vector3.new(-4000,10,-3000)},
-    {sea=1, name="Underwater City",quest="FishmanQuest",    qid=1, min=450,  max=625,  tp=Vector3.new(61163,11,1819)},
-
-    -- SECOND SEA
-    {sea=2, name="Kingdom of Rose",quest="KingdomQuest",    qid=2, min=625,  max=700,  tp=Vector3.new(0,10,0)},
-    {sea=2, name="Green Zone",     quest="PirateQuest",     qid=1, min=700,  max=775,  tp=Vector3.new(0,10,0)},
-    {sea=2, name="Cafe",           quest="CafeQuest",       qid=3, min=775,  max=875,  tp=Vector3.new(-12471,374,-7551)},
-    {sea=2, name="Snow Mountain",  quest="SnowQuest",       qid=3, min=875,  max=1000, tp=Vector3.new(0,10,0)},
-    {sea=2, name="Hot and Cold",   quest="FrostQuest",      qid=2, min=1000, max=1100, tp=Vector3.new(0,10,0)},
-    {sea=2, name="Graveyard",      quest="GraveQuest",      qid=2, min=1100, max=1200, tp=Vector3.new(0,10,0)},
-    {sea=2, name="Cursed Ship",    quest="CursedQuest",     qid=1, min=1200, max=1350, tp=Vector3.new(923,126,32852)},
-
-    -- THIRD SEA (đủ tới 3000)
-    {sea=3, name="Port Town",      quest="PortQuest",       qid=2, min=1500, max=1625, tp=Vector3.new(0,10,0)},
-    {sea=3, name="Hydra Island",   quest="HydraQuest",      qid=2, min=1625, max=1725, tp=Vector3.new(5643,1013,-340)},
-    {sea=3, name="Great Tree",     quest="TreeQuest",       qid=2, min=1725, max=1850, tp=Vector3.new(0,10,0)},
-    {sea=3, name="Floating Turtle",quest="TurtleQuest",     qid=2, min=1850, max=2000, tp=Vector3.new(0,10,0)},
-    {sea=3, name="Haunted Castle", quest="CastleQuest",     qid=2, min=2000, max=2125, tp=Vector3.new(-5097,316,-3142)},
-    {sea=3, name="Sea of Treats",  quest="TreatsQuest",     qid=3, min=2125, max=2250, tp=Vector3.new(0,10,0)},
-    {sea=3, name="Kingdom of Torment",quest="TormentQuest", qid=2, min=2250, max=2450, tp=Vector3.new(0,10,0)},
-    {sea=3, name="Tiki Outpost",   quest="TikiQuest",       qid=1, min=2450, max=3000, tp=Vector3.new(0,10,0)},
+    -- Sea 1
+    {sea=1, name="Starter Island",   quest="BanditQuest1",    qid=1, min=1,    max=15,   tp=Vector3.new(0,10,0)},
+    {sea=1, name="Jungle",           quest="JungleQuest",     qid=2, min=15,   max=30,   tp=Vector3.new(-1600,36,150)},
+    {sea=1, name="Pirate Village",   quest="PirateQuest",     qid=2, min=30,   max=60,   tp=Vector3.new(-1200,10,1500)},
+    {sea=1, name="Desert",           quest="DesertQuest",     qid=2, min=60,   max=90,   tp=Vector3.new(1800,10,700)},
+    {sea=1, name="Frozen Village",   quest="FrozenQuest",     qid=3, min=90,   max=120,  tp=Vector3.new(-200,10,-1000)},
+    {sea=1, name="Marine Fortress",  quest="MarineQuest",     qid=2, min=120,  max=150,  tp=Vector3.new(-2000,10,-700)},
+    {sea=1, name="Skylands",         quest="SkyQuest",        qid=2, min=150,  max=225,  tp=Vector3.new(-7894,5547,-380)},
+    {sea=1, name="Prison",           quest="PrisonQuest",     qid=3, min=225,  max=300,  tp=Vector3.new(-5000,10,-1500)},
+    {sea=1, name="Colosseum",        quest="ColosseumQuest",  qid=1, min=300,  max=375,  tp=Vector3.new(3000,10,-1000)},
+    {sea=1, name="Magma Village",    quest="MagmaQuest",      qid=1, min=375,  max=450,  tp=Vector3.new(-4000,10,-3000)},
+    {sea=1, name="Underwater City",  quest="FishmanQuest",    qid=1, min=450,  max=625,  tp=Vector3.new(61163,11,1819)},
+    -- Sea 2
+    {sea=2, name="Kingdom of Rose",  quest="KingdomQuest",    qid=2, min=625,  max=700,  tp=Vector3.new(0,10,0)},
+    {sea=2, name="Green Zone",       quest="PirateQuest",     qid=1, min=700,  max=775,  tp=Vector3.new(0,10,0)},
+    {sea=2, name="Cafe",             quest="CafeQuest",       qid=3, min=775,  max=875,  tp=Vector3.new(-12471,374,-7551)},
+    {sea=2, name="Snow Mountain",    quest="SnowQuest",       qid=3, min=875,  max=1000, tp=Vector3.new(0,10,0)},
+    {sea=2, name="Hot and Cold",     quest="FrostQuest",      qid=2, min=1000, max=1100, tp=Vector3.new(0,10,0)},
+    {sea=2, name="Graveyard",        quest="GraveQuest",      qid=2, min=1100, max=1200, tp=Vector3.new(0,10,0)},
+    {sea=2, name="Cursed Ship",      quest="CursedQuest",     qid=1, min=1200, max=1350, tp=Vector3.new(923,126,32852)},
+    -- Sea 3
+    {sea=3, name="Port Town",        quest="PortQuest",       qid=2, min=1500, max=1625, tp=Vector3.new(0,10,0)},
+    {sea=3, name="Hydra Island",     quest="HydraQuest",      qid=2, min=1625, max=1725, tp=Vector3.new(5643,1013,-340)},
+    {sea=3, name="Great Tree",       quest="TreeQuest",       qid=2, min=1725, max=1850, tp=Vector3.new(0,10,0)},
+    {sea=3, name="Floating Turtle",  quest="TurtleQuest",     qid=2, min=1850, max=2000, tp=Vector3.new(0,10,0)},
+    {sea=3, name="Haunted Castle",   quest="CastleQuest",     qid=2, min=2000, max=2125, tp=Vector3.new(-5097,316,-3142)},
+    {sea=3, name="Sea of Treats",    quest="TreatsQuest",     qid=3, min=2125, max=2250, tp=Vector3.new(0,10,0)},
+    {sea=3, name="Kingdom of Torment",quest="TormentQuest",   qid=2, min=2250, max=2450, tp=Vector3.new(0,10,0)},
+    {sea=3, name="Tiki Outpost",     quest="TikiQuest",       qid=1, min=2450, max=3000, tp=Vector3.new(0,10,0)},
 }
 
--- [CFG] Tên boss có thể khác model thực tế; script so khớp substring.
 local BOSS_TABLE = {
     "Kaidou", "Dough King", "rip_indra", "Soul Reaper", "Cursed Captain",
     "Greybeard", "Tiki Bandit", "Stone", "Order", "Longma", "Cake Prince",
@@ -178,33 +161,29 @@ local FRUITS = {
     "Spirit","Dragon","Leopard","Kitsune","Yeti","Gas","Revive",
 }
 
--- [CFG] Toạ độ teleport thủ công cho tab Teleport.
 local TELEPORT_POINTS = {
-    -- First Sea
-    {sea=1, name="Starter Island",  pos=Vector3.new(0,10,0)},
-    {sea=1, name="Jungle",          pos=Vector3.new(-1600,36,150)},
-    {sea=1, name="Pirate Village",  pos=Vector3.new(-1200,10,1500)},
-    {sea=1, name="Desert",          pos=Vector3.new(1800,10,700)},
-    {sea=1, name="Frozen Village",  pos=Vector3.new(-200,10,-1000)},
-    {sea=1, name="Marine Fortress", pos=Vector3.new(-2000,10,-700)},
-    {sea=1, name="Skylands",        pos=Vector3.new(-7894,5547,-380)},
-    {sea=1, name="Prison",          pos=Vector3.new(-5000,10,-1500)},
-    {sea=1, name="Colosseum",       pos=Vector3.new(3000,10,-1000)},
-    {sea=1, name="Magma Village",   pos=Vector3.new(-4000,10,-3000)},
-    {sea=1, name="Underwater City", pos=Vector3.new(61163,11,1819)},
-    -- Second Sea
-    {sea=2, name="Kingdom of Rose", pos=Vector3.new(0,10,0)},
-    {sea=2, name="Cafe",            pos=Vector3.new(-12471,374,-7551)},
-    {sea=2, name="Cursed Ship",     pos=Vector3.new(923,126,32852)},
-    -- Third Sea
-    {sea=3, name="Port Town",       pos=Vector3.new(0,10,0)},
-    {sea=3, name="Hydra Island",    pos=Vector3.new(5643,1013,-340)},
-    {sea=3, name="Haunted Castle",  pos=Vector3.new(-5097,316,-3142)},
-    {sea=3, name="Tiki Outpost",    pos=Vector3.new(0,10,0)},
+    {sea=1, name="Starter Island",   pos=Vector3.new(0,10,0)},
+    {sea=1, name="Jungle",           pos=Vector3.new(-1600,36,150)},
+    {sea=1, name="Pirate Village",   pos=Vector3.new(-1200,10,1500)},
+    {sea=1, name="Desert",           pos=Vector3.new(1800,10,700)},
+    {sea=1, name="Frozen Village",   pos=Vector3.new(-200,10,-1000)},
+    {sea=1, name="Marine Fortress",  pos=Vector3.new(-2000,10,-700)},
+    {sea=1, name="Skylands",         pos=Vector3.new(-7894,5547,-380)},
+    {sea=1, name="Prison",           pos=Vector3.new(-5000,10,-1500)},
+    {sea=1, name="Colosseum",        pos=Vector3.new(3000,10,-1000)},
+    {sea=1, name="Magma Village",    pos=Vector3.new(-4000,10,-3000)},
+    {sea=1, name="Underwater City",  pos=Vector3.new(61163,11,1819)},
+    {sea=2, name="Kingdom of Rose",  pos=Vector3.new(0,10,0)},
+    {sea=2, name="Cafe",             pos=Vector3.new(-12471,374,-7551)},
+    {sea=2, name="Cursed Ship",      pos=Vector3.new(923,126,32852)},
+    {sea=3, name="Port Town",        pos=Vector3.new(0,10,0)},
+    {sea=3, name="Hydra Island",     pos=Vector3.new(5643,1013,-340)},
+    {sea=3, name="Haunted Castle",   pos=Vector3.new(-5097,316,-3142)},
+    {sea=3, name="Tiki Outpost",     pos=Vector3.new(0,10,0)},
 }
 
---==================== 6. HELPERS ====================
-local log -- forward
+--==================== 5. HELPERS ====================
+local log
 
 local function getChar() return plr.Character end
 local function getHRP()
@@ -221,11 +200,10 @@ local function alive()
     local h = getHum()
     return h and h.Health > 0 or false
 end
-local function tp(vec3)
+local function tp(v)
     local r = getHRP()
-    if r then pcall(function() r.CFrame = CFrame.new(vec3) end) end
+    if r then pcall(function() r.CFrame = CFrame.new(v) end) end
 end
-
 local function touch(part)
     local r = getHRP()
     if not (r and part) then return false end
@@ -341,6 +319,24 @@ local function pickFruits()
     return picked
 end
 
+local function fruitSniper()
+    if not CFG.FruitSniper then return end
+    if os.clock() - CFG._lastSniper < 3 then return end
+    CFG._lastSniper = os.clock()
+    if not CommF then return end
+    local ok, res = pcall(function() return CommF:InvokeServer("GetFruits") end)
+    if not ok or type(res) ~= "table" then return end
+    for _, f in ipairs(res) do
+        local fname = type(f) == "table" and (f.Name or f[1]) or f
+        if type(fname) == "string" then
+            if wlCount() == 0 or CFG.Whitelist[fname] then
+                pcall(function() CommF:InvokeServer("BuyFruit", fname) end)
+                log("Sniper: mua " .. fname)
+            end
+        end
+    end
+end
+
 local function findChest()
     local cs = {WS}
     for _, n in ipairs({"Chests","Items","Treasure"}) do
@@ -439,7 +435,6 @@ local function setSpeed()
     end
 end
 
--- Haki / Obs state toggle
 local hakiOn, obsOn = false, false
 local function setHaki(w)
     if w ~= hakiOn then
@@ -455,32 +450,22 @@ local function setObs(w)
     end
 end
 
---==================== 7. COMBAT ====================
+--==================== 6. COMBAT ====================
 local function attackTarget(target)
     local c = getChar()
     if not c or not target then return end
     local tool = equipBestTool()
     if not tool then return end
-
     local targetRoot = target:FindFirstChild("HumanoidRootPart")
-    if RE_RegisterAttack then
-        pcall(function() RE_RegisterAttack:FireServer(0.1) end)
-    end
-    if RE_RegisterHit and targetRoot then
-        pcall(function() RE_RegisterHit:FireServer(targetRoot, {target}) end)
-    end
+    if RE_RegAtk then pcall(function() RE_RegAtk:FireServer(0.1) end) end
+    if RE_RegHit and targetRoot then pcall(function() RE_RegHit:FireServer(targetRoot, {target}) end) end
     local leftClick = tool:FindFirstChild("LeftClickRemote")
     if leftClick then
         local root = getHRP()
         local dir
-        if targetRoot and root then
-            dir = (targetRoot.Position - root.Position).Unit
-        elseif root then
-            dir = root.CFrame.LookVector
-        end
-        if dir then
-            pcall(function() leftClick:FireServer(dir, 1) end)
-        end
+        if targetRoot and root then dir = (targetRoot.Position - root.Position).Unit
+        elseif root then dir = root.CFrame.LookVector end
+        if dir then pcall(function() leftClick:FireServer(dir, 1) end) end
     end
     pcall(function() tool:Activate() end)
 end
@@ -492,22 +477,17 @@ local function pressKey(k)
 end
 
 local function useSkills()
-    pressKey("Z")
-    pressKey("X")
-    pressKey("C")
-    pressKey("V")
+    pressKey("Z"); pressKey("X"); pressKey("C"); pressKey("V")
 end
 
---==================== 8. ESP ====================
+--==================== 7. ESP ====================
 local espObjs = {}
 local function clearESP()
-    for _, o in ipairs(espObjs) do
-        pcall(function() o:Destroy() end)
-    end
+    for _, o in ipairs(espObjs) do pcall(function() o:Destroy() end) end
     espObjs = {}
 end
 
-local function addHighlight(m, fill)
+local function addHL(m, fill)
     if m:FindFirstChild("BFHubESP") then return end
     local hl = Instance.new("Highlight")
     hl.Name = "BFHubESP"
@@ -520,7 +500,7 @@ local function addHighlight(m, fill)
 end
 
 local function refreshESP()
-    if not (CFG.ESPMob or CFG.ESPChest or CFG.ESPBoss or CFG.ESPFruit) then
+    if not (CFG.ESPMob or CFG.ESPBoss or CFG.ESPChest or CFG.ESPFruit) then
         if #espObjs > 0 then clearESP() end
         return
     end
@@ -528,15 +508,16 @@ local function refreshESP()
         for _, c in ipairs(mobContainers()) do
             for _, m in ipairs(c:GetChildren()) do
                 if m:IsA("Model") and m ~= getChar() and m:FindFirstChildOfClass("Humanoid") then
-                    local fill = Color3.fromRGB(255,70,90)
-                    if CFG.ESPBoss then
-                        local nm = m.Name:lower()
-                        if nm:find("boss") or nm:find("king") or nm:find("kaidou") or nm:find("reaper") then
-                            fill = Color3.fromRGB(255,215,0)
-                        end
+                    local isBossLike = false
+                    local nm = m.Name:lower()
+                    if nm:find("boss") or nm:find("king") or nm:find("kaidou")
+                       or nm:find("reaper") or nm:find("greybeard") or nm:find("indra") then
+                        isBossLike = true
                     end
-                    if CFG.ESPMob or (CFG.ESPBoss and fill ~= Color3.fromRGB(255,70,90)) then
-                        addHighlight(m, fill)
+                    if CFG.ESPBoss and isBossLike then
+                        addHL(m, Color3.fromRGB(255,215,0))
+                    elseif CFG.ESPMob then
+                        addHL(m, Color3.fromRGB(255,70,90))
                     end
                 end
             end
@@ -551,7 +532,7 @@ local function refreshESP()
         for _, c in ipairs(cs) do
             for _, v in ipairs(c:GetChildren()) do
                 if v:IsA("Model") and v.Name:find("Chest",1,true) then
-                    addHighlight(v, Color3.fromRGB(0,255,127))
+                    addHL(v, Color3.fromRGB(0,255,127))
                 end
             end
         end
@@ -560,13 +541,13 @@ local function refreshESP()
         local f = fruitFolder()
         if f then
             for _, v in ipairs(f:GetChildren()) do
-                addHighlight(v, Color3.fromRGB(255,165,0))
+                addHL(v, Color3.fromRGB(255,165,0))
             end
         end
     end
 end
 
---==================== 9. REMOTE SPY ====================
+--==================== 8. REMOTE SPY ====================
 local hookOld
 local function installHook()
     if hookOld then return end
@@ -575,7 +556,8 @@ local function installHook()
         return hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
             local method = getnamecallmethod()
             if method == "FireServer" or method == "InvokeServer" then
-                table.insert(CFG.Logs, string.format("[SPY] %s :: %s", self:GetFullName(), method))
+                local line = string.format("[SPY] %s :: %s", self:GetFullName(), method)
+                table.insert(CFG.Logs, line)
                 if #CFG.Logs > 200 then table.remove(CFG.Logs, 1) end
             end
             return self:__namecall(...)
@@ -590,7 +572,7 @@ local function removeHook()
     hookOld = nil
 end
 
---==================== 10. SERVER HOP ====================
+--==================== 9. SERVER HOP ====================
 local function serverHop()
     if os.time() - CFG.LastHop < 8 then return end
     CFG.LastHop = os.time()
@@ -609,23 +591,645 @@ local function serverHop()
     end)
 end
 
---==================== 11. LOG ====================
-local logLabelRef
+--==================== 10. LOG ====================
+local logLabel
 log = function(msg)
     local line = os.date("%H:%M:%S") .. "  " .. tostring(msg)
     table.insert(CFG.Logs, line)
     if #CFG.Logs > 200 then table.remove(CFG.Logs, 1) end
+    if logLabel then
+        local lines = {}
+        local n = #CFG.Logs
+        local st = math.max(1, n - 20)
+        for i = st, n do table.insert(lines, CFG.Logs[i]) end
+        pcall(function() logLabel.Text = table.concat(lines, "\n") end)
+    end
     pcall(function() print("[BFHub] " .. tostring(msg)) end)
 end
 
---==================== 12. MAIN LOOP ====================
+--==================== 11. GUI — CUSTOM ====================
+local function mk(class, props, parent)
+    local inst = Instance.new(class)
+    for k, v in pairs(props) do inst[k] = v end
+    if parent then inst.Parent = parent end
+    return inst
+end
+
+local guiParent = (gethui and gethui()) or CoreGui
+local gui
+do
+    local ok = pcall(function()
+        gui = mk("ScreenGui", {
+            Name = "BFHub",
+            ResetOnSpawn = false,
+            IgnoreGuiInset = true,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        }, guiParent)
+    end)
+    if not ok or not gui then
+        gui = mk("ScreenGui", {
+            Name = "BFHub",
+            ResetOnSpawn = false,
+            IgnoreGuiInset = true,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        }, plr:WaitForChild("PlayerGui"))
+    end
+end
+if getgenv then getgenv().BFHub = gui end
+
+local C_BG      = Color3.fromRGB(16,16,21)
+local C_PANEL   = Color3.fromRGB(22,22,28)
+local C_ACCENT  = Color3.fromRGB(255,62,92)
+local C_TEXT    = Color3.fromRGB(230,231,237)
+local C_MUTED   = Color3.fromRGB(140,142,156)
+local C_LINE    = Color3.fromRGB(44,45,58)
+
+local win = mk("Frame", {
+    Name = "Window",
+    Size = UDim2.fromOffset(540, 380),
+    Position = UDim2.new(0.5,-270,0.5,-190),
+    BackgroundColor3 = C_BG,
+    BorderSizePixel = 0,
+}, gui)
+mk("UICorner", {CornerRadius=UDim.new(0,10)}, win)
+mk("UIStroke", {Color=C_LINE,Thickness=1,Transparency=0.2}, win)
+
+-- Title
+local title = mk("Frame", {
+    Size=UDim2.new(1,0,0,38), BackgroundColor3=C_PANEL, BorderSizePixel=0,
+}, win)
+mk("UICorner", {CornerRadius=UDim.new(0,10)}, title)
+mk("TextLabel", {
+    Size=UDim2.new(1,-140,1,0), Position=UDim2.fromOffset(14,0),
+    BackgroundTransparency=1, Text="BLOX FRUITS HUB  •  v5.0",
+    TextColor3=C_TEXT, Font=Enum.Font.GothamBold, TextSize=14,
+    TextXAlignment=Enum.TextXAlignment.Left,
+}, title)
+mk("Frame", {
+    Size=UDim2.new(1,0,0,1), Position=UDim2.new(0,0,1,-1),
+    BackgroundColor3=C_LINE, BorderSizePixel=0,
+}, title)
+
+local btnMin = mk("TextButton", {
+    Size=UDim2.fromOffset(28,28), Position=UDim2.new(1,-70,0.5,-14),
+    BackgroundColor3=C_LINE, Text="–", TextColor3=C_TEXT, TextSize=18,
+    Font=Enum.Font.GothamBold, AutoButtonColor=false, BorderSizePixel=0,
+}, title)
+mk("UICorner", {CornerRadius=UDim.new(0,6)}, btnMin)
+
+local btnClose = mk("TextButton", {
+    Size=UDim2.fromOffset(28,28), Position=UDim2.new(1,-36,0.5,-14),
+    BackgroundColor3=Color3.fromRGB(70,26,34), Text="×",
+    TextColor3=Color3.fromRGB(255,140,150), TextSize=18,
+    Font=Enum.Font.GothamBold, AutoButtonColor=false, BorderSizePixel=0,
+}, title)
+mk("UICorner", {CornerRadius=UDim.new(0,6)}, btnClose)
+
+-- Drag
+local dragging, dragStart, winStart
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+       or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        winStart = win.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+UserInput.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+       or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        win.Position = UDim2.new(winStart.X.Scale, winStart.X.Offset + d.X,
+                                 winStart.Y.Scale, winStart.Y.Offset + d.Y)
+    end
+end)
+
+-- Sidebar (scrolling cho nhiều tab)
+local side = mk("ScrollingFrame", {
+    Size=UDim2.new(0,128,1,-38), Position=UDim2.fromOffset(0,38),
+    BackgroundColor3=C_PANEL, BorderSizePixel=0,
+    CanvasSize=UDim2.new(0,0,0,0),
+    AutomaticCanvasSize=Enum.AutomaticSize.Y,
+    ScrollBarThickness=2, ScrollBarImageColor3=C_LINE,
+}, win)
+mk("UIListLayout", {
+    Padding=UDim.new(0,4), FillDirection=Enum.FillDirection.Vertical,
+    SortOrder=Enum.SortOrder.LayoutOrder,
+    HorizontalAlignment=Enum.HorizontalAlignment.Center,
+}, side)
+mk("UIPadding", {
+    PaddingTop=UDim.new(0,10), PaddingLeft=UDim.new(0,8), PaddingRight=UDim.new(0,8),
+    PaddingBottom=UDim.new(0,10),
+}, side)
+
+local content = mk("Frame", {
+    Size=UDim2.new(1,-128,1,-38), Position=UDim2.fromOffset(128,38),
+    BackgroundColor3=C_BG, BorderSizePixel=0,
+}, win)
+
+local pages, tabButtons = {}, {}
+
+local function makePage(name, order)
+    local page = mk("ScrollingFrame", {
+        Name=name, Size=UDim2.new(1,0,1,0), BackgroundTransparency=1,
+        BorderSizePixel=0, CanvasSize=UDim2.new(0,0,0,0),
+        AutomaticCanvasSize=Enum.AutomaticSize.Y, ScrollBarThickness=3,
+        ScrollBarImageColor3=C_ACCENT, Visible=false,
+    }, content)
+    mk("UIListLayout", {Padding=UDim.new(0,6), SortOrder=Enum.SortOrder.LayoutOrder}, page)
+    mk("UIPadding", {
+        PaddingTop=UDim.new(0,10), PaddingBottom=UDim.new(0,10),
+        PaddingLeft=UDim.new(0,10), PaddingRight=UDim.new(0,10),
+    }, page)
+    pages[name] = page
+
+    local btn = mk("TextButton", {
+        Size=UDim2.new(1,-16,0,30), BackgroundColor3=C_LINE, Text=name,
+        TextColor3=C_MUTED, Font=Enum.Font.GothamMedium, TextSize=12,
+        AutoButtonColor=false, BorderSizePixel=0, LayoutOrder=order,
+    }, side)
+    mk("UICorner", {CornerRadius=UDim.new(0,6)}, btn)
+    tabButtons[name] = btn
+
+    btn.MouseButton1Click:Connect(function()
+        for n, p in pairs(pages) do
+            p.Visible = (n == name)
+            local b = tabButtons[n]
+            if b then
+                Tween:Create(b, TweenInfo.new(0.12), {
+                    BackgroundColor3 = (n == name) and C_ACCENT or C_LINE,
+                }):Play()
+                b.TextColor3 = (n == name) and Color3.fromRGB(255,255,255) or C_MUTED
+            end
+        end
+    end)
+    return page
+end
+
+-- Widget order chung
+local widgetOrder = 0
+local function nextOrder()
+    widgetOrder = widgetOrder + 1
+    return widgetOrder
+end
+
+local function makeSection(page, text)
+    return mk("TextLabel", {
+        Size=UDim2.new(1,-20,0,22), BackgroundTransparency=1,
+        Text=text, TextColor3=C_ACCENT, Font=Enum.Font.GothamBold,
+        TextSize=11, TextXAlignment=Enum.TextXAlignment.Left,
+        LayoutOrder=nextOrder(),
+    }, page)
+end
+
+local function makeToggle(page, text, key, onChange)
+    local row = mk("Frame", {
+        Size=UDim2.new(1,-20,0,28), BackgroundTransparency=1,
+        LayoutOrder=nextOrder(),
+    }, page)
+    mk("TextLabel", {
+        Size=UDim2.new(1,-60,1,0), BackgroundTransparency=1,
+        Text=text, TextColor3=C_TEXT, Font=Enum.Font.Gotham, TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,
+    }, row)
+    local btn = mk("TextButton", {
+        Size=UDim2.fromOffset(44,22), Position=UDim2.new(1,-44,0.5,-11),
+        BackgroundColor3=C_LINE, Text="", AutoButtonColor=false, BorderSizePixel=0,
+    }, row)
+    mk("UICorner", {CornerRadius=UDim.new(1,0)}, btn)
+    local dot = mk("Frame", {
+        Size=UDim2.fromOffset(18,18), Position=UDim2.new(0,2,0.5,-9),
+        BackgroundColor3=Color3.fromRGB(220,220,228), BorderSizePixel=0,
+    }, btn)
+    mk("UICorner", {CornerRadius=UDim.new(1,0)}, dot)
+
+    local function render()
+        local on = CFG[key] and true or false
+        Tween:Create(btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = on and C_ACCENT or C_LINE,
+        }):Play()
+        Tween:Create(dot, TweenInfo.new(0.15), {
+            Position = on and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9),
+        }):Play()
+    end
+    btn.MouseButton1Click:Connect(function()
+        CFG[key] = not CFG[key]
+        render()
+        if onChange then pcall(onChange, CFG[key]) end
+    end)
+    render()
+    return row
+end
+
+local function makeSlider(page, text, key, min, max, suffix)
+    local row = mk("Frame", {
+        Size=UDim2.new(1,-20,0,44), BackgroundTransparency=1,
+        LayoutOrder=nextOrder(),
+    }, page)
+    mk("TextLabel", {
+        Size=UDim2.new(1,-70,0,18), BackgroundTransparency=1,
+        Text=text, TextColor3=C_TEXT, Font=Enum.Font.Gotham, TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,
+    }, row)
+    local valueLbl = mk("TextLabel", {
+        Size=UDim2.new(0,70,0,18), Position=UDim2.new(1,-70,0,0),
+        BackgroundTransparency=1, Text=tostring(CFG[key])..(suffix or ""),
+        TextColor3=C_MUTED, Font=Enum.Font.GothamMedium, TextSize=11,
+        TextXAlignment=Enum.TextXAlignment.Right,
+    }, row)
+    local bar = mk("TextButton", {
+        Size=UDim2.new(1,0,0,8), Position=UDim2.new(0,0,0,28),
+        BackgroundColor3=C_LINE, Text="", AutoButtonColor=false, BorderSizePixel=0,
+    }, row)
+    mk("UICorner", {CornerRadius=UDim.new(1,0)}, bar)
+    local fill = mk("Frame", {
+        Size=UDim2.new(0,0,1,0), BackgroundColor3=C_ACCENT, BorderSizePixel=0,
+    }, bar)
+    mk("UICorner", {CornerRadius=UDim.new(1,0)}, fill)
+    local knob = mk("Frame", {
+        Size=UDim2.fromOffset(14,14), Position=UDim2.new(0,0,0.5,-7),
+        BackgroundColor3=Color3.fromRGB(255,255,255), BorderSizePixel=0,
+    }, bar)
+    mk("UICorner", {CornerRadius=UDim.new(1,0)}, knob)
+
+    local function setValue(v)
+        v = math.clamp(v, min, max)
+        v = math.floor(v * 100 + 0.5) / 100
+        CFG[key] = v
+        local a = (v - min) / (max - min)
+        fill.Size = UDim2.new(a, 0, 1, 0)
+        knob.Position = UDim2.new(a, 0, 0.5, -7)
+        valueLbl.Text = tostring(v) .. (suffix or "")
+    end
+    local active = false
+    local function updateFromInput(input)
+        local x = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        setValue(min + (max - min) * x)
+    end
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+           or input.UserInputType == Enum.UserInputType.Touch then
+            active = true
+            updateFromInput(input)
+        end
+    end)
+    UserInput.InputChanged:Connect(function(input)
+        if active and (input.UserInputType == Enum.UserInputType.MouseMovement
+           or input.UserInputType == Enum.UserInputType.Touch) then
+            updateFromInput(input)
+        end
+    end)
+    UserInput.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+           or input.UserInputType == Enum.UserInputType.Touch then
+            active = false
+        end
+    end)
+    setValue(CFG[key])
+    return row
+end
+
+local function makeButton(page, text, cb)
+    local btn = mk("TextButton", {
+        Size=UDim2.new(1,-20,0,28), BackgroundColor3=C_LINE, Text=text,
+        TextColor3=C_TEXT, Font=Enum.Font.GothamMedium, TextSize=12,
+        AutoButtonColor=false, BorderSizePixel=0, LayoutOrder=nextOrder(),
+    }, page)
+    mk("UICorner", {CornerRadius=UDim.new(0,6)}, btn)
+    btn.MouseButton1Click:Connect(function()
+        local ok, err = pcall(cb)
+        if not ok and log then log("Loi: " .. tostring(err)) end
+    end)
+    return btn
+end
+
+local function makeTextBox(page, text, placeholder, cb)
+    local box = mk("TextBox", {
+        Size=UDim2.new(1,-20,0,28), BackgroundColor3=C_PANEL,
+        Text=text or "", PlaceholderText=placeholder or "",
+        PlaceholderColor3=C_MUTED, TextColor3=C_TEXT, Font=Enum.Font.Gotham,
+        TextSize=12, ClearTextOnFocus=false, BorderSizePixel=0,
+        LayoutOrder=nextOrder(),
+    }, page)
+    mk("UICorner", {CornerRadius=UDim.new(0,6)}, box)
+    mk("UIStroke", {Color=C_LINE,Thickness=1}, box)
+    box.FocusLost:Connect(function()
+        local ok, err = pcall(cb, box.Text)
+        if not ok and log then log("Loi: " .. tostring(err)) end
+    end)
+    return box
+end
+
+local function makeDropdown(page, text, options, key, cb)
+    local row = mk("Frame", {
+        Size=UDim2.new(1,-20,0,28), BackgroundTransparency=1,
+        LayoutOrder=nextOrder(),
+    }, page)
+    mk("TextLabel", {
+        Size=UDim2.new(1,-130,1,0), BackgroundTransparency=1,
+        Text=text, TextColor3=C_TEXT, Font=Enum.Font.Gotham, TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,
+    }, row)
+    local btn = mk("TextButton", {
+        Size=UDim2.fromOffset(126,22), Position=UDim2.new(1,-126,0.5,-11),
+        BackgroundColor3=C_PANEL, Text=CFG[key] or options[1], TextColor3=C_TEXT,
+        Font=Enum.Font.GothamMedium, TextSize=11, AutoButtonColor=false,
+        BorderSizePixel=0,
+    }, row)
+    mk("UICorner", {CornerRadius=UDim.new(0,4)}, btn)
+    mk("UIStroke", {Color=C_LINE, Thickness=1}, btn)
+
+    btn.MouseButton1Click:Connect(function()
+        local idx = 1
+        for i, v in ipairs(options) do
+            if v == CFG[key] then idx = i break end
+        end
+        idx = (idx % #options) + 1
+        CFG[key] = options[idx]
+        btn.Text = CFG[key]
+        if cb then pcall(cb, CFG[key]) end
+    end)
+    return row
+end
+
+local function makeParagraph(page, titleText)
+    local lbl = mk("TextLabel", {
+        Size=UDim2.new(1,-20,0,0), AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1, Text="...", TextColor3=C_TEXT,
+        Font=Enum.Font.Code, TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top,
+        TextWrapped=true, LayoutOrder=nextOrder(),
+    }, page)
+    return lbl
+end
+
+--==================== 12. PAGES ====================
+local pageMain   = makePage("Main", 1)
+local pageLvl    = makePage("Auto Level", 2)
+local pageFarm   = makePage("Farm", 3)
+local pageBoss   = makePage("Boss", 4)
+local pageRaid   = makePage("Raid", 5)
+local pageMaster = makePage("Mastery", 6)
+local pageFruit  = makePage("Fruit", 7)
+local pageCombat = makePage("Combat", 8)
+local pageTP     = makePage("Teleport", 9)
+local pageMisc   = makePage("Misc", 10)
+local pageLog    = makePage("Log", 11)
+
+-- MAIN
+makeSection(pageMain, "THONG TIN")
+local infoMain = makeParagraph(pageMain)
+task.spawn(function()
+    while not getgenv().BFHub_LoopStop do
+        task.wait(1)
+        local h = getHum()
+        local hp = h and (math.floor(h.Health).."/"..math.floor(h.MaxHealth)) or "?"
+        local lv = getLevel()
+        local isl = getIslandEntry()
+        local execName = "?"
+        if identifyexecutor then
+            local ok, n = pcall(identifyexecutor)
+            if ok then execName = tostring(n) end
+        end
+        pcall(function()
+            infoMain.Text = string.format(
+                "Executor: %s\nLevel: %d\nIsland: %s (quest %s id %d)\nHP: %s",
+                execName, lv,
+                isl and isl.name or "?", isl and isl.quest or "?", isl and isl.qid or 0,
+                hp
+            )
+        end)
+    end
+end)
+makeSection(pageMain, "HOTKEY")
+mk("TextLabel", {
+    Size=UDim2.new(1,-20,0,20), BackgroundTransparency=1,
+    Text="RightCtrl = an/hien GUI  |  RightAlt = Server Hop",
+    TextColor3=C_MUTED, Font=Enum.Font.Gotham, TextSize=11,
+    TextXAlignment=Enum.TextXAlignment.Left, LayoutOrder=nextOrder(),
+}, pageMain)
+
+-- AUTO LEVEL
+makeSection(pageLvl, "AUTO FARM LEVEL 1 -> 3000")
+makeToggle(pageLvl, "Auto Level Farm", "AutoLevel", function(v)
+    if v then CFG.LastIsland = nil end
+end)
+makeToggle(pageLvl, "Auto chuyen dao khi du level", "AutoNextIsland")
+makeToggle(pageLvl, "Auto Stats (cong diem tu dong)", "AutoStats")
+makeDropdown(pageLvl, "Stat muon cong", {"Melee","Defense","Sword","Gun","Demon Fruit"}, "StatMode")
+makeSlider(pageLvl, "Farm Range", "FarmRange", 60, 400, " studs")
+makeSlider(pageLvl, "Farm Delay", "FarmDelay", 0.05, 1, " s")
+makeToggle(pageLvl, "Dung skill Z X C V", "UseSkills")
+
+-- FARM
+makeSection(pageFarm, "AUTO FARM")
+makeToggle(pageFarm, "Auto Farm (mob gan nhat)", "Farm")
+makeToggle(pageFarm, "Fast Attack (bat tool lien tuc)", "FastAttack")
+makeToggle(pageFarm, "Mo chest tu dong", "AutoChest")
+makeSlider(pageFarm, "Chest Range", "AutoChestRange", 100, 800, " studs")
+makeSection(pageFarm, "QUEST")
+makeToggle(pageFarm, "Auto Quest", "AutoQuest")
+makeTextBox(pageFarm, "TikiQuest", "Ten quest (TikiQuest / BanditQuest1 ...)", function(v)
+    CFG.QuestName = v
+    log("Quest name -> " .. v)
+end)
+makeTextBox(pageFarm, "1", "Quest ID (1 / 2 / 3)", function(v)
+    local n = tonumber(v)
+    if n then CFG.QuestId = n; log("Quest ID -> " .. n) end
+end)
+
+-- BOSS
+makeSection(pageBoss, "AUTO FARM BOSS")
+makeToggle(pageBoss, "Auto Boss", "AutoBoss")
+makeDropdown(pageBoss, "Boss", BOSS_TABLE, "BossName")
+makeSlider(pageBoss, "Boss Range", "BossRange", 100, 1500, " studs")
+
+-- RAID
+makeSection(pageRaid, "AUTO RAID")
+makeToggle(pageRaid, "Auto Raid", "AutoRaid", function(v) CFG._raidStarted = false end)
+makeDropdown(pageRaid, "Raid Type", RAID_TYPES, "RaidType")
+makeToggle(pageRaid, "Auto Buy Chip", "RaidChipBuy")
+
+-- MASTERY
+makeSection(pageMaster, "AUTO MASTERY")
+makeToggle(pageMaster, "Auto Mastery", "AutoMastery")
+mk("TextLabel", {
+    Size=UDim2.new(1,-20,0,20), BackgroundTransparency=1,
+    Text="Tu dong danh mob gan de tang mastery tool hien tai",
+    TextColor3=C_MUTED, Font=Enum.Font.Gotham, TextSize=11,
+    TextXAlignment=Enum.TextXAlignment.Left, LayoutOrder=nextOrder(),
+}, pageMaster)
+
+-- FRUIT
+makeSection(pageFruit, "AUTO FRUIT")
+makeToggle(pageFruit, "Auto Pickup Fruit", "PickFruit")
+makeSlider(pageFruit, "Pick Range", "PickRange", 100, 2000, " studs")
+makeToggle(pageFruit, "Auto Fruit Sniper (Shop)", "FruitSniper")
+makeSection(pageFruit, "WHITELIST (trong = lay tat ca)")
+
+local wlLbl
+local wlList = mk("ScrollingFrame", {
+    Size=UDim2.new(1,-20,0,150), BackgroundColor3=C_PANEL,
+    BorderSizePixel=0, CanvasSize=UDim2.new(0,0,0,0),
+    AutomaticCanvasSize=Enum.AutomaticSize.Y, ScrollBarThickness=3,
+    LayoutOrder=nextOrder(),
+}, pageFruit)
+mk("UICorner", {CornerRadius=UDim.new(0,6)}, wlList)
+mk("UIListLayout", {Padding=UDim.new(0,2), SortOrder=Enum.SortOrder.LayoutOrder}, wlList)
+mk("UIPadding", {PaddingTop=UDim.new(0,6), PaddingLeft=UDim.new(0,6), PaddingRight=UDim.new(0,6)}, wlList)
+
+for i, name in ipairs(FRUITS) do
+    local item = mk("TextButton", {
+        Size=UDim2.new(1,-12,0,22),
+        BackgroundColor3=CFG.Whitelist[name] and C_ACCENT or C_PANEL,
+        Text=name,
+        TextColor3=CFG.Whitelist[name] and Color3.fromRGB(255,255,255) or C_MUTED,
+        Font=Enum.Font.Gotham, TextSize=11,
+        TextXAlignment=Enum.TextXAlignment.Left,
+        AutoButtonColor=false, BorderSizePixel=0, LayoutOrder=i,
+    }, wlList)
+    mk("UICorner", {CornerRadius=UDim.new(0,4)}, item)
+    item.MouseButton1Click:Connect(function()
+        CFG.Whitelist[name] = (not CFG.Whitelist[name]) or nil
+        local on = CFG.Whitelist[name]
+        item.BackgroundColor3 = on and C_ACCENT or C_PANEL
+        item.TextColor3 = on and Color3.fromRGB(255,255,255) or C_MUTED
+        if wlLbl then wlLbl.Text = "Dang chon: " .. wlCount() .. " loai" end
+    end)
+end
+wlLbl = mk("TextLabel", {
+    Size=UDim2.new(1,-20,0,18), BackgroundTransparency=1,
+    Text="Dang chon: " .. wlCount() .. " loai", TextColor3=C_MUTED,
+    Font=Enum.Font.Gotham, TextSize=11,
+    TextXAlignment=Enum.TextXAlignment.Left, LayoutOrder=nextOrder(),
+}, pageFruit)
+makeButton(pageFruit, "Xoa whitelist", function()
+    CFG.Whitelist = {}
+    for _, item in ipairs(wlList:GetChildren()) do
+        if item:IsA("TextButton") then
+            item.BackgroundColor3 = C_PANEL
+            item.TextColor3 = C_MUTED
+        end
+    end
+    if wlLbl then wlLbl.Text = "Dang chon: 0 loai" end
+    log("Whitelist da xoa")
+end)
+
+-- COMBAT
+makeSection(pageCombat, "COMBAT")
+makeToggle(pageCombat, "Auto Haki (Buso)", "AutoHaki")
+makeToggle(pageCombat, "Auto Observation (Ken)", "AutoObs")
+makeToggle(pageCombat, "Auto Buy Haki (Buso/Geppo/Soru/Ken)", "AutoBuyHaki", function(v)
+    if v then CFG._hakiBought = false end
+end)
+makeSection(pageCombat, "THONG TIN")
+local combatInfo = makeParagraph(pageCombat)
+task.spawn(function()
+    while not getgenv().BFHub_LoopStop do
+        task.wait(0.5)
+        local h = getHum()
+        local txt = h and (math.floor(h.Health).."/"..math.floor(h.MaxHealth)) or "n/a"
+        pcall(function()
+            combatInfo.Text = "HP: " .. txt .. " | Lv: " .. tostring(getLevel())
+        end)
+    end
+end)
+
+-- TELEPORT
+makeSection(pageTP, "TELEPORT DAO")
+local tpBySea = {[1]={}, [2]={}, [3]={}}
+for _, e in ipairs(TELEPORT_POINTS) do
+    table.insert(tpBySea[e.sea], e)
+end
+for sea = 1, 3 do
+    if #tpBySea[sea] > 0 then
+        makeSection(pageTP, "SEA " .. sea)
+        for _, e in ipairs(tpBySea[sea]) do
+            makeButton(pageTP, "→ " .. e.name, function()
+                if CommF then pcall(function() CommF:InvokeServer("requestEntrance", e.pos) end) end
+                task.wait(0.3)
+                tp(e.pos)
+                log("TP -> " .. e.name)
+            end)
+        end
+    end
+end
+
+-- MISC
+makeSection(pageMisc, "ANTI / SPEED")
+makeToggle(pageMisc, "Anti AFK", "AntiAfk")
+makeSlider(pageMisc, "WalkSpeed", "WalkSpeed", 16, 200, "")
+makeSlider(pageMisc, "JumpPower", "JumpPower", 50, 300, "")
+makeSection(pageMisc, "ESP")
+makeToggle(pageMisc, "ESP Mob", "ESPMob")
+makeToggle(pageMisc, "ESP Boss", "ESPBoss")
+makeToggle(pageMisc, "ESP Chest", "ESPChest")
+makeToggle(pageMisc, "ESP Fruit", "ESPFruit")
+makeSection(pageMisc, "SPY / HOP")
+makeToggle(pageMisc, "Remote Spy (hook __namecall)", "Spy", function(v)
+    if v then installHook() else removeHook() end
+end)
+makeButton(pageMisc, "Server Hop", function()
+    serverHop()
+    log("Dang hop server...")
+end)
+makeSection(pageMisc, "CONFIG")
+makeButton(pageMisc, "Luu cau hinh", function()
+    if not writefile then log("Executor khong ho tro writefile"); return end
+    pcall(function()
+        if makefolder then makefolder("BFHub") end
+        writefile("BFHub/cfg.json", Http:JSONEncode({
+            WalkSpeed=CFG.WalkSpeed, JumpPower=CFG.JumpPower,
+            FarmRange=CFG.FarmRange, FarmDelay=CFG.FarmDelay,
+            StatMode=CFG.StatMode, BossName=CFG.BossName,
+            RaidType=CFG.RaidType, PickRange=CFG.PickRange,
+            QuestName=CFG.QuestName, QuestId=CFG.QuestId,
+            Whitelist=CFG.Whitelist,
+        }))
+    end)
+    log("Da luu config")
+end)
+makeButton(pageMisc, "Load cau hinh", function()
+    if not readfile then return end
+    local ok, raw = pcall(readfile, "BFHub/cfg.json")
+    if not ok or not raw then log("Khong co file config"); return end
+    local ok2, data = pcall(function() return Http:JSONDecode(raw) end)
+    if ok2 and type(data) == "table" then
+        for k, v in pairs(data) do
+            if CFG[k] ~= nil and type(CFG[k]) == type(v) then CFG[k] = v end
+        end
+        for _, item in ipairs(wlList:GetChildren()) do
+            if item:IsA("TextButton") then
+                local on = CFG.Whitelist[item.Text]
+                item.BackgroundColor3 = on and C_ACCENT or C_PANEL
+                item.TextColor3 = on and Color3.fromRGB(255,255,255) or C_MUTED
+            end
+        end
+        if wlLbl then wlLbl.Text = "Dang chon: " .. wlCount() .. " loai" end
+        log("Da load config")
+    end
+end)
+
+-- LOG
+logLabel = mk("TextLabel", {
+    Size=UDim2.new(1,-20,0,0), AutomaticSize=Enum.AutomaticSize.Y,
+    BackgroundTransparency=1, Text="", TextColor3=C_TEXT,
+    Font=Enum.Font.Code, TextSize=11,
+    TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top,
+    TextWrapped=true, LayoutOrder=nextOrder(),
+}, pageLog)
+
+--==================== 13. MAIN LOOP ====================
 getgenv().BFHub_LoopStop = false
 
 task.spawn(function()
     local espClock = 0
     while not getgenv().BFHub_LoopStop do
         local ok, err = pcall(function()
-            -- Auto Level (ưu tiên cao nhất)
+            -- Auto Level
             if CFG.AutoLevel then
                 local entry = getIslandEntry()
                 if entry then
@@ -643,13 +1247,10 @@ task.spawn(function()
                     end
                     local mob = nearestMob(CFG.FarmRange)
                     if mob then
-                        local mroot = mob:FindFirstChild("HumanoidRootPart")
+                        local mr = mob:FindFirstChild("HumanoidRootPart")
                         local root = getHRP()
-                        if mroot and root then
-                            local d = (root.Position - mroot.Position).Magnitude
-                            if d > 15 then
-                                tp(mroot.Position + Vector3.new(0, 3, 0))
-                            end
+                        if mr and root and (root.Position - mr.Position).Magnitude > 15 then
+                            tp(mr.Position + Vector3.new(0,3,0))
                         end
                         attackTarget(mob)
                         if CFG.UseSkills then useSkills() end
@@ -657,7 +1258,7 @@ task.spawn(function()
                 end
             end
 
-            -- Farm thường
+            -- Farm thuong
             if CFG.Farm and not CFG.AutoLevel then
                 local mob = nearestMob(CFG.FarmRange)
                 if mob then
@@ -666,7 +1267,7 @@ task.spawn(function()
                 end
             end
 
-            -- Fast Attack (không cần farm)
+            -- Fast Attack
             if CFG.FastAttack then
                 local mob = nearestMob(CFG.FarmRange)
                 if mob then attackTarget(mob) end
@@ -687,7 +1288,7 @@ task.spawn(function()
                     local r = getHRP()
                     if r then
                         if (part.Position - r.Position).Magnitude > CFG.AutoChestRange then
-                            tp(part.Position + Vector3.new(0, 4, 0))
+                            tp(part.Position + Vector3.new(0,4,0))
                         end
                         touch(part)
                     end
@@ -699,13 +1300,11 @@ task.spawn(function()
                 local boss, br = findBoss(CFG.BossName)
                 if boss and br then
                     local root = getHRP()
-                    if root then
-                        if (root.Position - br.Position).Magnitude > 20 then
-                            tp(br.Position + Vector3.new(0, 3, 0))
-                        end
-                        attackTarget(boss)
-                        if CFG.UseSkills then useSkills() end
+                    if root and (root.Position - br.Position).Magnitude > 20 then
+                        tp(br.Position + Vector3.new(0,3,0))
                     end
+                    attackTarget(boss)
+                    if CFG.UseSkills then useSkills() end
                 end
             end
 
@@ -715,21 +1314,17 @@ task.spawn(function()
                 if mob then
                     local mr = mob:FindFirstChild("HumanoidRootPart")
                     local root = getHRP()
-                    if mr and root then
-                        if (root.Position - mr.Position).Magnitude > 20 then
-                            tp(mr.Position + Vector3.new(0, 3, 0))
-                        end
+                    if mr and root and (root.Position - mr.Position).Magnitude > 20 then
+                        tp(mr.Position + Vector3.new(0,3,0))
                     end
                     attackTarget(mob)
                 end
             end
 
-            -- Auto Raid (đơn giản)
+            -- Auto Raid
             if CFG.AutoRaid then
                 if not CFG._raidStarted then
-                    if CFG.RaidChipBuy then
-                        invoke({"CommF_"}, "RaidChip")
-                    end
+                    if CFG.RaidChipBuy then invoke({"CommF_"}, "RaidChip") end
                     invoke({"CommF_"}, "RaidsNpc", "Select")
                     task.wait(0.4)
                     invoke({"CommF_"}, "RaidsNpc", "Start", CFG.RaidType)
@@ -742,7 +1337,7 @@ task.spawn(function()
                         local mr = mob:FindFirstChild("HumanoidRootPart")
                         local root = getHRP()
                         if mr and root and (root.Position - mr.Position).Magnitude > 15 then
-                            tp(mr.Position + Vector3.new(0, 3, 0))
+                            tp(mr.Position + Vector3.new(0,3,0))
                         end
                         attackTarget(mob)
                     end
@@ -750,6 +1345,10 @@ task.spawn(function()
             else
                 CFG._raidStarted = false
             end
+
+            -- Fruit
+            if CFG.PickFruit then pickFruits() end
+            if CFG.FruitSniper then fruitSniper() end
 
             -- Auto Stats
             if CFG.AutoStats then
@@ -766,7 +1365,7 @@ task.spawn(function()
             setHaki(CFG.AutoHaki)
             setObs(CFG.AutoObs)
 
-            -- Buy Haki (1 lần)
+            -- Auto Buy Haki (1 lan)
             if CFG.AutoBuyHaki and not CFG._hakiBought and CommF then
                 CFG._hakiBought = true
                 pcall(function() CommF:InvokeServer("BuyHaki", "Buso") end)
@@ -776,9 +1375,6 @@ task.spawn(function()
                 log("Da mua Haki / Geppo / Soru / Ken (neu co the)")
             end
 
-            -- Pick fruit
-            if CFG.PickFruit then pickFruits() end
-
             -- Speed
             if CFG.WalkSpeed ~= 16 or CFG.JumpPower ~= 50 then setSpeed() end
 
@@ -786,11 +1382,11 @@ task.spawn(function()
             if CFG.AntiAfk then
                 pcall(function()
                     VirtualUser:CaptureController()
-                    VirtualUser:ClickButton2(Vector2.new(0, 0))
+                    VirtualUser:ClickButton2(Vector2.new(0,0))
                 end)
             end
 
-            -- ESP update 1s
+            -- ESP
             espClock = espClock + CFG.FarmDelay
             if espClock >= 1 then
                 espClock = 0
@@ -806,228 +1402,42 @@ plr.Idled:Connect(function()
     if CFG.AntiAfk then
         pcall(function()
             VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.new(0, 0))
+            VirtualUser:ClickButton2(Vector2.new(0,0))
         end)
     end
 end)
 
---==================== 13. GUI (Rayfield) ====================
-local Win = Rayfield:CreateWindow({
-    Name = "Blox Fruits Hub v4.0",
-    LoadingTitle = "Dang khoi tao...",
-    LoadingSubtitle = "Potassium",
-    ConfigurationSaving = {Enabled = false},
-    KeySystem = false,
-})
-
--- Tab Main
-local TabMain = Win:CreateTab("Main", nil)
-local infoPara = TabMain:CreateParagraph({Title = "Thong tin", Content = "Dang doc..."})
-local function updateInfoPara()
-    local h = getHum()
-    local hp = h and (math.floor(h.Health) .. "/" .. math.floor(h.MaxHealth)) or "?"
-    local lv = getLevel()
-    local isl = getIslandEntry()
-    local execName = "?"
-    if identifyexecutor then
-        local ok, n = pcall(identifyexecutor)
-        if ok then execName = tostring(n) end
-    end
-    local txt = string.format(
-        "Executor: %s\nLevel: %d\nIsland: %s (quest %s id %d)\nHP: %s",
-        execName, lv,
-        isl and isl.name or "?", isl and isl.quest or "?", isl and isl.qid or 0,
-        hp
-    )
-    pcall(function() infoPara:Set(txt) end)
-end
-updateInfoPara()
-TabMain:CreateButton({
-    Name = "Refresh Info",
-    Callback = function() updateInfoPara() end,
-})
-
--- Tab Auto Level
-local TabLvl = Win:CreateTab("Auto Level", nil)
-TabLvl:CreateToggle({
-    Name = "Auto Level 1 -> 3000",
-    CurrentValue = false,
-    Flag = "AL",
-    Callback = function(v) CFG.AutoLevel = v; CFG.LastIsland = nil end,
-})
-TabLvl:CreateToggle({
-    Name = "Auto chuyen dao khi du level",
-    CurrentValue = true,
-    Flag = "ANI",
-    Callback = function(v) CFG.AutoNextIsland = v end,
-})
-TabLvl:CreateToggle({
-    Name = "Auto Stats (cong diem)",
-    CurrentValue = false,
-    Flag = "AS",
-    Callback = function(v) CFG.AutoStats = v end,
-})
-TabLvl:CreateDropdown({
-    Name = "Stat muon cong",
-    Options = {"Melee","Defense","Sword","Gun","Demon Fruit"},
-    CurrentOption = {"Melee"},
-    Flag = "Stat",
-    Callback = function(o) CFG.StatMode = type(o) == "table" and o[1] or o end,
-})
-TabLvl:CreateSlider({
-    Name = "Farm Range",
-    Range = {60, 400},
-    Increment = 10,
-    Suffix = " studs",
-    CurrentValue = 160,
-    Flag = "Range",
-    Callback = function(v) CFG.FarmRange = v end,
-})
-TabLvl:CreateSlider({
-    Name = "Farm Delay",
-    Range = {0.05, 1},
-    Increment = 0.05,
-    Suffix = " s",
-    CurrentValue = 0.15,
-    Flag = "Delay",
-    Callback = function(v) CFG.FarmDelay = v end,
-})
-TabLvl:CreateToggle({
-    Name = "Dung skill Z X C V",
-    CurrentValue = true,
-    Flag = "Skill",
-    Callback = function(v) CFG.UseSkills = v end,
-})
-
--- Tab Farm
-local TabFarm = Win:CreateTab("Farm", nil)
-TabFarm:CreateToggle({Name="Auto Farm (mob gan nhat)", CurrentValue=false, Callback=function(v) CFG.Farm=v end})
-TabFarm:CreateToggle({Name="Fast Attack", CurrentValue=false, Callback=function(v) CFG.FastAttack=v end})
-TabFarm:CreateToggle({Name="Auto Chest", CurrentValue=false, Callback=function(v) CFG.AutoChest=v end})
-TabFarm:CreateSlider({Name="Chest Range", Range={100,800}, CurrentValue=250, Callback=function(v) CFG.AutoChestRange=v end})
-TabFarm:CreateToggle({Name="Auto Quest", CurrentValue=false, Callback=function(v) CFG.AutoQuest=v end})
-TabFarm:CreateInput({Name="Quest Name", PlaceholderText="TikiQuest", CurrentValue="TikiQuest", Callback=function(v) CFG.QuestName=v end})
-TabFarm:CreateInput({Name="Quest ID", PlaceholderText="1", CurrentValue="1", Callback=function(v) local n=tonumber(v); if n then CFG.QuestId=n end end})
-
--- Tab Boss
-local TabBoss = Win:CreateTab("Boss", nil)
-TabBoss:CreateToggle({Name="Auto Boss", CurrentValue=false, Callback=function(v) CFG.AutoBoss=v end})
-TabBoss:CreateDropdown({
-    Name = "Boss",
-    Options = BOSS_TABLE,
-    CurrentOption = {},
-    MultipleOptions = false,
-    Flag = "BossSel",
-    Callback = function(o) CFG.BossName = type(o) == "table" and o[1] or o end,
-})
-TabBoss:CreateSlider({Name="Boss Range", Range={100,1500}, CurrentValue=500, Callback=function(v) CFG.BossRange=v end})
-
--- Tab Raid / Mastery
-local TabRaid = Win:CreateTab("Raid / Mastery", nil)
-TabRaid:CreateToggle({Name="Auto Raid", CurrentValue=false, Callback=function(v) CFG.AutoRaid=v; CFG._raidStarted=false end})
-TabRaid:CreateDropdown({Name="Raid Type", Options=RAID_TYPES, CurrentOption={"Flame"}, Callback=function(o) CFG.RaidType=type(o)=="table" and o[1] or o end})
-TabRaid:CreateToggle({Name="Auto Buy Chip", CurrentValue=true, Callback=function(v) CFG.RaidChipBuy=v end})
-TabRaid:CreateToggle({Name="Auto Mastery", CurrentValue=false, Callback=function(v) CFG.AutoMastery=v end})
-
--- Tab Fruit / Combat
-local TabFruit = Win:CreateTab("Fruit / Combat", nil)
-TabFruit:CreateToggle({Name="Auto Pickup Fruit", CurrentValue=false, Callback=function(v) CFG.PickFruit=v end})
-TabFruit:CreateSlider({Name="Pick Range", Range={100,2000}, CurrentValue=900, Callback=function(v) CFG.PickRange=v end})
-TabFruit:CreateToggle({Name="Auto Haki (Buso)", CurrentValue=false, Callback=function(v) CFG.AutoHaki=v end})
-TabFruit:CreateToggle({Name="Auto Observation (Ken)", CurrentValue=false, Callback=function(v) CFG.AutoObs=v end})
-TabFruit:CreateToggle({Name="Auto Buy Haki (1 lan)", CurrentValue=false, Callback=function(v) CFG.AutoBuyHaki=v; CFG._hakiBought=false end})
-
--- Tab Teleport
-local TabTP = Win:CreateTab("Teleport", nil)
-for _, e in ipairs(TELEPORT_POINTS) do
-    TabTP:CreateButton({
-        Name = string.format("[Sea %d] %s", e.sea, e.name),
-        Callback = function()
-            if CommF then pcall(function() CommF:InvokeServer("requestEntrance", e.pos) end) end
-            task.wait(0.3)
-            tp(e.pos)
-            log("TP -> " .. e.name)
-        end,
-    })
-end
-TabTP:CreateButton({
-    Name = "TP ve Starter (Sea 1)",
-    Callback = function()
-        if CommF then pcall(function() CommF:InvokeServer("requestEntrance", Vector3.new(0,10,0)) end) end
-        task.wait(0.3)
-        tp(Vector3.new(0,10,0))
-    end,
-})
-
--- Tab Misc
-local TabMisc = Win:CreateTab("Misc", nil)
-TabMisc:CreateToggle({Name="Anti AFK", CurrentValue=true, Callback=function(v) CFG.AntiAfk=v end})
-TabMisc:CreateSlider({Name="WalkSpeed", Range={16,200}, Increment=1, CurrentValue=16, Callback=function(v) CFG.WalkSpeed=v end})
-TabMisc:CreateSlider({Name="JumpPower", Range={50,300}, Increment=1, CurrentValue=50, Callback=function(v) CFG.JumpPower=v end})
-TabMisc:CreateToggle({Name="ESP Mob", CurrentValue=false, Callback=function(v) CFG.ESPMob=v end})
-TabMisc:CreateToggle({Name="ESP Boss", CurrentValue=false, Callback=function(v) CFG.ESPBoss=v end})
-TabMisc:CreateToggle({Name="ESP Chest", CurrentValue=false, Callback=function(v) CFG.ESPChest=v end})
-TabMisc:CreateToggle({Name="ESP Fruit", CurrentValue=false, Callback=function(v) CFG.ESPFruit=v end})
-TabMisc:CreateToggle({Name="Remote Spy", CurrentValue=false, Callback=function(v) CFG.Spy=v; if v then installHook() else removeHook() end end})
-TabMisc:CreateButton({Name="Server Hop", Callback=function() serverHop(); log("Dang hop server...") end})
-TabMisc:CreateButton({
-    Name = "Luu config",
-    Callback = function()
-        if not writefile then log("Executor khong ho tro writefile"); return end
-        pcall(function()
-            if makefolder then makefolder("BFHub") end
-            local data = {
-                WalkSpeed = CFG.WalkSpeed, JumpPower = CFG.JumpPower,
-                FarmRange = CFG.FarmRange, FarmDelay = CFG.FarmDelay,
-                StatMode = CFG.StatMode, BossName = CFG.BossName,
-                RaidType = CFG.RaidType, PickRange = CFG.PickRange,
-                QuestName = CFG.QuestName, QuestId = CFG.QuestId,
-                Whitelist = CFG.Whitelist, TP = CFG.TP,
-            }
-            writefile("BFHub/cfg.json", Http:JSONEncode(data))
-        end)
-        log("Da luu config")
-    end,
-})
-TabMisc:CreateButton({
-    Name = "Load config",
-    Callback = function()
-        if not readfile then return end
-        local ok, raw = pcall(readfile, "BFHub/cfg.json")
-        if not ok or not raw then log("Khong co file config"); return end
-        local ok2, data = pcall(function() return Http:JSONDecode(raw) end)
-        if ok2 and type(data) == "table" then
-            for k, v in pairs(data) do
-                if CFG[k] ~= nil and type(CFG[k]) == type(v) then CFG[k] = v end
-            end
-            log("Da load config")
-        end
-    end,
-})
-
--- Tab Log
-local TabLog = Win:CreateTab("Log", nil)
-logLabelRef = TabLog:CreateParagraph({Title = "Log", Content = "(chua co)"})
-
-task.spawn(function()
-    while not getgenv().BFHub_LoopStop do
-        task.wait(0.5)
-        pcall(function()
-            local n = #CFG.Logs
-            if n == 0 then
-                logLabelRef:Set("(chua co)")
-            else
-                local startIdx = math.max(1, n - 20)
-                local lines = {}
-                for i = startIdx, n do table.insert(lines, CFG.Logs[i]) end
-                logLabelRef:Set(table.concat(lines, "\n"))
-            end
-            updateInfoPara()
+--==================== 14. HOTKEY / CLEANUP ====================
+btnMin.MouseButton1Click:Connect(function()
+    win.Visible = false
+    if not gui:FindFirstChild("Reopen") then
+        local re = mk("TextButton", {
+            Name="Reopen", Size=UDim2.fromOffset(140,30),
+            Position=UDim2.new(0,12,0,12), BackgroundColor3=C_ACCENT,
+            Text="BLOX FRUITS HUB", TextColor3=Color3.fromRGB(255,255,255),
+            Font=Enum.Font.GothamBold, TextSize=11,
+            AutoButtonColor=false, BorderSizePixel=0,
+        }, gui)
+        mk("UICorner", {CornerRadius=UDim.new(0,6)}, re)
+        re.MouseButton1Click:Connect(function()
+            re:Destroy()
+            win.Visible = true
         end)
     end
 end)
 
---==================== 14. CLEANUP ====================
+btnClose.MouseButton1Click:Connect(function() gui.Enabled = false end)
+
+UserInput.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.RightControl then
+        gui.Enabled = not gui.Enabled
+    elseif input.KeyCode == Enum.KeyCode.RightAlt then
+        serverHop()
+        log("Server hop triggered")
+    end
+end)
+
 getgenv().BFHub_Cleanup = function()
     CFG.AutoLevel = false
     CFG.Farm = false
@@ -1037,12 +1447,15 @@ getgenv().BFHub_Cleanup = function()
     CFG.AutoRaid = false
     CFG.AutoStats = false
     getgenv().BFHub_LoopStop = true
-    removeHook()
-    clearESP()
-    pcall(function() if Win and Win.Destroy then Win:Destroy() end end)
-    pcall(function() if getgenv().BFHub then getgenv().BFHub:Destroy() end end)
+    pcall(removeHook)
+    pcall(clearESP)
+    pcall(function() gui:Destroy() end)
     log("Da dong hub")
 end
 
-log("Hub v4.0 da load. Dung BFHub_Cleanup() de dong hoan toan.")
-log("Chuc nang: Auto Level 1->3000, Farm, Boss, Raid, Mastery, Fruit, TP, ESP, Spy, Hop.")
+if gethui and syn and syn.protect_gui then
+    pcall(function() syn.protect_gui(gui) end)
+end
+
+log("Hub v5.0 da load. RightCtrl an/hien, RightAlt hop.")
+log("Chuc nang: Auto Level 1->3000, Farm, Boss, Raid, Mastery, Fruit, TP, ESP.")
